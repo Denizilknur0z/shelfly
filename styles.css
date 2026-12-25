@@ -100,7 +100,6 @@ td .qty, td .num, td .muted, td .soon, td .faint { white-space: nowrap; }
 .summary { padding: 10px 0; color: var(--faint); font-size: 12px; }
 .summary b { font-weight: 500; color: var(--ink); }
 .empty { padding: 24px 16px; border: 1px solid var(--field); border-radius: 6px; color: var(--muted); }
-.hint { padding-top: 10px; color: var(--faint); font-size: 12px; }
 
 /* detay */
 .facts { display: flex; flex-wrap: wrap; gap: 16px 24px; margin: 0; padding-bottom: 20px; border-bottom: 1px solid var(--line); }

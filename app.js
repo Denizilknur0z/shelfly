@@ -176,8 +176,7 @@
           ${sel('f-status', 'Durum', [['', 'Tüm talepler'], ...['Bekliyor', 'Onaylandı', 'Sipariş verildi', 'Teslim alındı', 'Reddedildi'].map((x) => [x, x])], needFilters.status)}
           ${sel('f-order', 'Tarih sırası', [['new', 'Tarih: En yeni'], ['old', 'Tarih: En eski']], needFilters.order)}
           ${search(needFilters.q, 'Talep veya malzeme ara')}</div>
-          <div class="content"><p class="summary"><b>${count('Bekliyor')}</b> onay bekliyor · <b>${count('Onaylandı')}</b> sipariş verilecek · <b>${count('Sipariş verildi')}</b> yolda</p><div id="rows"></div>
-          <p class="hint">Akış: Bekliyor → Onaylandı → Sipariş verildi → Teslim alındı. Teslim alınan malzeme için depo sorumlusu stok girişi yapar.</p></div>`,
+          <div class="content"><p class="summary"><b>${count('Bekliyor')}</b> onay bekliyor · <b>${count('Onaylandı')}</b> sipariş verilecek · <b>${count('Sipariş verildi')}</b> yolda</p><div id="rows"></div></div>`,
         after() { bind(needFilters, drawNeeds); drawNeeds(); },
       };
     },
@@ -190,7 +189,7 @@
           ${sel('f-type', 'İşlem türü', [['', 'İşlem türü'], ['in', 'Giriş'], ['out', 'Çıkış']], moveFilters.type)}
           ${sel('f-material', 'Malzeme', [['', 'Malzeme'], ...db.materials.map((m) => [m.id, m.name])], moveFilters.material)}
           ${search(moveFilters.q, 'Malzeme veya gerekçe ara')}</div>
-          <div class="content"><div id="rows"></div><p class="hint">Kayıtlar izlenebilirlik için değiştirilemez.</p></div>`,
+          <div class="content"><div id="rows"></div></div>`,
         after() { bind(moveFilters, drawMoves); drawMoves(); },
       };
     },
@@ -333,7 +332,7 @@
             left -= take;
             used.push(`${esc(b.code)} (${take})`);
           }
-          html += `<p class="muted">Son kullanması en yakın partiden başlanır: ${used.join(', ')}.</p>`;
+          html += `<p class="muted">Düşülecek parti: ${used.join(', ')}</p>`;
           if (next <= x.threshold) html += `<p class="low">Stok, ${x.threshold} ${esc(x.unit)} olan minimum sınırda veya altında kalacak.</p>`;
         } else if (out && n > have) html += `<p class="low">En fazla ${have} ${esc(x.unit)} çıkılabilir.</p>`;
       }
@@ -368,20 +367,20 @@
 
   function materialForm(m) {
     const v = m || { name: '', category: '', unit: '', threshold: '', location: '' };
-    const section = (title, text, fields) => `<section class="fsec"><div><h2>${title}</h2><p>${text}</p></div><div class="fields">${fields}</div></section>`;
+    const section = (title, text, fields) => `<section class="fsec"><div><h2>${title}</h2>${text ? `<p>${text}</p>` : ''}</div><div class="fields">${fields}</div></section>`;
     const moved = m && db.movements.some((h) => h.materialId === m.id);
     return {
       action: '',
       crumb: `<div class="crumb"><a href="#stok">Envanter</a> / ${m ? esc(m.name) : 'Yeni kayıt'}</div>`,
       body: `<form class="form content" novalidate>
-        ${section('Malzeme bilgisi', m ? m.id : 'Kod kaydederken otomatik verilir.', `
+        ${section('Malzeme bilgisi', m ? m.id : '', `
           <label class="wide">Malzeme adı<input name="name" value="${esc(v.name)}"></label>
           <label>Kategori<select name="category"><option value="">Seçin</option>${options(CATEGORIES, v.category)}</select></label>
           <label>Ölçü birimi<select name="unit"><option value="">Seçin</option>${options(UNITS, v.unit)}</select>${moved ? '<small>Hareketi olan malzemede birim değiştirilemez.</small>' : ''}</label>
-          <label>Minimum stok<input name="threshold" type="number" min="0" step="1" inputmode="numeric" value="${esc(v.threshold)}"><small>Bu sınırda veya altında uyarı verilir.</small></label>
+          <label>Minimum stok<input name="threshold" type="number" min="0" step="1" inputmode="numeric" value="${esc(v.threshold)}"></label>
           <label>Depo konumu<input name="location" value="${esc(v.location)}" placeholder="Örn. A-06"></label>`)}
-        ${m ? section('Stok', 'Miktar yalnızca giriş ve çıkış hareketiyle değişir.', `<div class="wide stockline"><span>Mevcut stok ${qtyText(m)}</span><button type="button" class="btn" data-move="in" data-id="${m.id}">Stok girişi</button><button type="button" class="btn" data-move="out" data-id="${m.id}">Stok çıkışı</button></div>`)
-          : section('İlk parti', 'Elde stok yoksa miktarı 0 bırakın.', `
+        ${m ? section('Stok', '', `<div class="wide stockline"><span>Mevcut stok ${qtyText(m)}</span><button type="button" class="btn" data-move="in" data-id="${m.id}">Stok girişi</button><button type="button" class="btn" data-move="out" data-id="${m.id}">Stok çıkışı</button></div>`)
+          : section('İlk parti', '', `
           <label class="wide">Başlangıç miktarı<input name="qty" type="number" min="0" step="1" inputmode="numeric"></label>
           <label>Parti numarası<input name="batchCode" placeholder="Kutudaki lot numarası"></label>
           <label>Son kullanım tarihi<input name="expiry" type="date"></label>`)}
@@ -405,7 +404,7 @@
       action: '',
       title: u ? 'Kullanıcıyı düzenle' : 'Yeni kullanıcı',
       crumb: `<div class="crumb"><a href="#kullanicilar">Kullanıcılar</a> / ${u ? esc(u.username) : 'Yeni kayıt'}</div>`,
-      body: `<form class="form content" novalidate><section class="fsec"><div><h2>Hesap bilgisi</h2><p>Rol, kullanıcının göreceği ekranları belirler.</p></div><div class="fields">
+      body: `<form class="form content" novalidate><section class="fsec"><div><h2>Hesap bilgisi</h2></div><div class="fields">
         <label class="wide">Ad soyad<input name="name" value="${esc(u?.name)}" autocomplete="off"></label>
         <label>Kullanıcı adı<input name="username" value="${esc(u?.username)}" autocomplete="off"${u ? ' disabled' : ''}></label>
         <label>Rol<select name="role"${own ? ' disabled' : ''}><option value="">Seçin</option>${Object.entries(S.ROLES).map(([k, t]) => `<option value="${k}"${u?.role === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
@@ -471,8 +470,7 @@
       <label>Kullanıcı adı<input name="username" autocomplete="username"></label>
       <label>Parola<input name="password" type="password" autocomplete="current-password"></label>
       <p class="error" role="alert"></p>
-      <button class="btn primary">Giriş yap</button>
-      <small>Hesabınız yoksa yöneticinize başvurun.</small></form>`;
+      <button class="btn primary">Giriş yap</button></form>`;
     $('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = e.target;
