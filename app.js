@@ -472,8 +472,7 @@
       <label>Parola<input name="password" type="password" autocomplete="current-password"></label>
       <p class="error" role="alert"></p>
       <button class="btn primary">Giriş yap</button>
-      <small>Hesabınız yoksa yöneticinize başvurun.</small>
-      <small>Kayıtlar kurgusaldır ve yalnızca bu tarayıcıda saklanır.<br>Sistem Analizi ve Tasarımı · İlknur Özcomart</small></form>`;
+      <small>Hesabınız yoksa yöneticinize başvurun.</small></form>`;
     $('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = e.target;
