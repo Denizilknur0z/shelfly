@@ -1,0 +1,11 @@
+# yerel giriş bilgileri ve gizli dosyalar
+*.local.txt
+.env
+.env.*
+
+# geliştirme araçları
+.claude/
+.serena/
+.impeccable/
+.DS_Store
+node_modules/

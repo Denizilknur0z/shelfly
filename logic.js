@@ -135,8 +135,41 @@
     n.note = note.trim();
   }
 
+  const ROLES = { admin: 'Yönetici', depo: 'Depo sorumlusu', satin: 'Satın alma sorumlusu' };
+
+  /* Başlangıç hesapları. Parolalar düz metin tutulmaz; tuzlu SHA-256 özeti saklanır. */
+  const seedUsers = () => [
+    { username: 'admin', name: 'Yönetici', role: 'admin', salt: '207c47fd551047e3', hash: 'd2b96221b0ae532e93f940d177dbe2bd994be0caac7b355fe9a88f91c51d2f62' },
+    { username: 'depo', name: 'Depo sorumlusu', role: 'depo', salt: '11499fb7809bd262', hash: '0baffdd70c028dd41124b1c2d28138964b4ac83c499fef63ae0435fb21a90de2' },
+    { username: 'satinalma', name: 'Satın alma sorumlusu', role: 'satin', salt: '7586d8dde189db7a', hash: 'e42aeb78927b3fcc39f02977e9d23febfc33e38463e4a285e90e233d23900b53' }
+  ];
+
+  /* passwordHash: arayüzde hesaplanır; boşsa mevcut parola korunur. */
+  function saveUser(db, f, currentUsername) {
+    const old = db.users.find((u) => u.username === currentUsername);
+    const name = String(f.name || '').trim();
+    const username = old ? old.username : String(f.username || '').trim().toLowerCase();
+    if (!name) fail('Ad soyad boş bırakılamaz.');
+    if (!/^[a-z0-9._-]{3,20}$/.test(username)) fail('Kullanıcı adı 3-20 karakter olmalı; küçük İngilizce harf, rakam, nokta veya tire kullanın.');
+    if (!old && db.users.some((u) => u.username === username)) fail('Bu kullanıcı adı zaten kayıtlı.');
+    if (!ROLES[f.role]) fail('Rol seçin.');
+    const password = String(f.password || '');
+    if ((!old || password) && password.length < 6) fail('Parola en az 6 karakter olmalı.');
+    if (old && old.role === 'admin' && f.role !== 'admin' && db.users.filter((u) => u.role === 'admin').length === 1) fail('Son yöneticinin rolü değiştirilemez.');
+    const record = { username, name, role: f.role, salt: password ? f.salt : old.salt, hash: password ? f.passwordHash : old.hash };
+    if (old) Object.assign(old, record); else db.users.push(record);
+    return record;
+  }
+
+  function deleteUser(db, username, actingUsername) {
+    const u = db.users.find((x) => x.username === username) || fail('Kullanıcı bulunamadı.');
+    if (username === actingUsername) fail('Kendi hesabınızı silemezsiniz.');
+    if (u.role === 'admin' && db.users.filter((x) => x.role === 'admin').length === 1) fail('Son yönetici silinemez.');
+    db.users = db.users.filter((x) => x !== u);
+  }
+
   function seed(now) {
-    const db = { materials: [], batches: [], movements: [], needs: [] };
+    const db = { materials: [], batches: [], movements: [], needs: [], users: seedUsers() };
     const exp = (n) => isoDay(addDays(now, n));
     const at = (daysAgo, h, min) => { const d = addDays(now, -daysAgo); d.setHours(h, min, 0, 0); return d; };
     const user = 'Depo sorumlusu';
@@ -165,6 +198,7 @@
   const api = {
     isoDay, stock, batchStock, openBatches, activeMaterials, isCritical, criticalList, expiring, daysLeft,
     addMaterial, updateMaterial, deleteMaterial, addMovement, prepareNeeds, setNeedStatus, seed, NEXT,
+    ROLES, seedUsers, saveUser, deleteUser,
   };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Stok = api;

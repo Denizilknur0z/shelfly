@@ -5,24 +5,24 @@
   const DB_KEY = 'klinikStok.db.v1';
   const SESSION_KEY = 'klinikStok.user';
 
-  /* Demo hesapları. Sunucu olmadığı için giriş yalnızca rol ayrımını gösterir. */
-  const USERS = {
-    depo: { password: 'depo123', name: 'Depo sorumlusu', initials: 'DS', role: 'depo' },
-    satinalma: { password: 'satin123', name: 'Satın alma sorumlusu', initials: 'SS', role: 'satin' },
-  };
   const CATEGORIES = ['Sarf malzeme', 'Restoratif', 'Hijyen', 'Sterilizasyon', 'Ölçü', 'Diğer'];
   const UNITS = ['kutu', 'paket', 'tüp', 'şişe', 'adet'];
+  const ALL = ['admin', 'depo', 'satin'];
+  const STOCK = ['admin', 'depo'];
   /* başlık, kısa ad, simge, roller */
   const PAGES = {
-    stok: ['Envanter', 'Envanter', 'box', ['depo', 'satin']],
-    hareketler: ['Hareketler', 'Hareketler', 'swap', ['depo', 'satin']],
-    uyarilar: ['Kritik uyarılar', 'Uyarılar', 'alert', ['depo']],
-    ihtiyac: ['İhtiyaç listesi', 'İhtiyaç', 'list', ['depo', 'satin']],
-    ekle: ['Yeni malzeme', '', '', ['depo']],
-    duzenle: ['Malzemeyi düzenle', '', '', ['depo']],
+    stok: ['Envanter', 'Envanter', 'box', ALL],
+    hareketler: ['Hareketler', 'Hareketler', 'swap', ALL],
+    uyarilar: ['Kritik uyarılar', 'Uyarılar', 'alert', STOCK],
+    ihtiyac: ['İhtiyaç listesi', 'İhtiyaç', 'list', ALL],
+    kullanicilar: ['Kullanıcılar', 'Kullanıcılar', 'users', ['admin']],
+    kullanici: ['Kullanıcı', '', '', ['admin']],
+    ekle: ['Yeni malzeme', '', '', STOCK],
+    duzenle: ['Malzemeyi düzenle', '', '', STOCK],
   };
   const home = () => (user.role === 'satin' ? 'ihtiyac' : 'stok');
   const ICONS = {
+    users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.5a4 4 0 0 1 0 7.5M18 15.5c2.5.7 4 2.5 4 5.5',
     box: 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8', swap: 'M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7',
     alert: 'M12 3l10 18H2zM12 10v5M12 18v.5', list: 'M9 6h12M9 12h12M9 18h12M4 6v.5M4 12v.5M4 18v.5',
     search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', plus: 'M12 5v14M5 12h14',
@@ -39,7 +39,8 @@
   const stamp = (iso) => new Date(iso).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   let db = load();
-  let user = USERS[sessionStorage.getItem(SESSION_KEY)] || null;
+  const findUser = (username) => db.users.find((u) => u.username === username) || null;
+  let user = findUser(sessionStorage.getItem(SESSION_KEY));
   let flash = '';
   let lastHash = '';
   const filters = { q: '', cat: '', status: '', exp: '', sort: 'name' };
@@ -50,7 +51,10 @@
   function load() {
     try {
       const saved = JSON.parse(localStorage.getItem(DB_KEY));
-      if (saved && saved.materials) return saved;
+      if (saved && saved.materials) {
+        if (!saved.users) saved.users = S.seedUsers();
+        return saved;
+      }
     } catch (e) { /* bozuk kayıt: örnek veriyle yeniden başla */ }
     const fresh = S.seed(new Date());
     localStorage.setItem(DB_KEY, JSON.stringify(fresh));
@@ -61,7 +65,11 @@
   const material = (id) => db.materials.find((m) => m.id === id);
   const batch = (id) => db.batches.find((b) => b.id === id);
   const can = (page) => PAGES[page] && PAGES[page][3].includes(user.role);
-  const isDepo = () => user.role === 'depo';
+  const isDepo = () => STOCK.includes(user.role); // stok yetkisi: depo ve yönetici
+  const canBuy = () => user.role === 'satin' || user.role === 'admin';
+  const initials = (name) => name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toLocaleUpperCase('tr');
+  const digest = async (salt, password) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}:${password}`)))]
+    .map((b) => b.toString(16).padStart(2, '0')).join('');
   const button = (href, text, kind = 'primary') => `<a class="btn ${kind}" href="#${href}">${text}</a>`;
   const state = (text, kind) => `<span class="state ${kind}">${esc(text)}</span>`;
   /* sütun: [başlık, sınıf]; sınıflar mobil yerleşimi ve dar ekranda gizlemeyi belirler */
@@ -185,6 +193,19 @@
           <div class="content"><div id="rows"></div><p class="hint">Kayıtlar izlenebilirlik için değiştirilemez.</p></div>`,
         after() { bind(moveFilters, drawMoves); drawMoves(); },
       };
+    },
+
+    kullanicilar() {
+      return {
+        action: button('kullanici', 'Kullanıcı ekle'),
+        body: `<div class="content stack"><section>${table([['Ad soyad', 't'], ['Kullanıcı adı', ''], ['Rol', ''], ['', 'a r']], db.users.map((u) => [
+          `<a class="name" href="#kullanici/${u.username}">${esc(u.name)}</a>`, muted(esc(u.username)), esc(S.ROLES[u.role]),
+          `<a class="btn link" href="#kullanici/${u.username}">Düzenle</a>${u.username === user.username ? '' : `<button class="btn link danger" data-deluser="${u.username}">Sil</button>`}`]), 'Kullanıcı yok.')}</section></div>`,
+      };
+    },
+    kullanici(username) {
+      const u = username ? findUser(username) : null;
+      return username && !u ? null : userForm(u);
     },
 
     ekle() { return materialForm(); },
@@ -337,7 +358,7 @@
     const labels = { Onaylandı: 'Onayla', Reddedildi: 'Reddet', 'Sipariş verildi': 'Sipariş verildi olarak işaretle', 'Teslim alındı': 'Teslim alındı olarak işaretle' };
     return table([['Malzeme', 't'], ['İstenen', 'v r'], ['Mevcut / minimum', 'r c1'], ['Talep', 'c2'], ['Talep eden', 'c2'], ['Tarih', ''], ['Durum', ''], ['', 'a r']], list.map((n) => {
       const m = material(n.materialId);
-      const act = !isDepo() && S.NEXT[n.status] ? [...S.NEXT[n.status]].reverse().map((x) =>
+      const act = canBuy() && S.NEXT[n.status] ? [...S.NEXT[n.status]].reverse().map((x) =>
         `<button class="btn link${x === 'Reddedildi' ? ' danger' : ''}" data-need="${n.id}" data-status="${x}">${labels[x]}</button>`).join('') : '';
       const kind = { Bekliyor: 'soon', 'Teslim alındı': 'faint', Reddedildi: 'faint' }[n.status] || '';
       return [nameLink(m), `<b class="num">${n.qty} ${esc(m.unit)}</b>`, muted(`${S.stock(db, m.id)} / ${m.threshold}`), muted(n.id), muted(esc(n.createdBy)),
@@ -373,6 +394,41 @@
           else saved = S.addMaterial(db, f, user.name, new Date());
           flash = m ? 'Malzeme güncellendi.' : 'Malzeme eklendi.';
           go(`stok/${saved.id}`);
+        });
+      },
+    };
+  }
+
+  function userForm(u) {
+    const own = u && u.username === user.username;
+    return {
+      action: '',
+      title: u ? 'Kullanıcıyı düzenle' : 'Yeni kullanıcı',
+      crumb: `<div class="crumb"><a href="#kullanicilar">Kullanıcılar</a> / ${u ? esc(u.username) : 'Yeni kayıt'}</div>`,
+      body: `<form class="form content" novalidate><section class="fsec"><div><h2>Hesap bilgisi</h2><p>Rol, kullanıcının göreceği ekranları belirler.</p></div><div class="fields">
+        <label class="wide">Ad soyad<input name="name" value="${esc(u?.name)}" autocomplete="off"></label>
+        <label>Kullanıcı adı<input name="username" value="${esc(u?.username)}" autocomplete="off"${u ? ' disabled' : ''}></label>
+        <label>Rol<select name="role"${own ? ' disabled' : ''}><option value="">Seçin</option>${Object.entries(S.ROLES).map(([k, t]) => `<option value="${k}"${u?.role === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label class="wide">${u ? 'Yeni parola' : 'Parola'}<input name="password" type="password" autocomplete="new-password"><small>${u ? 'Boş bırakırsanız parola değişmez.' : 'En az 6 karakter.'}</small></label></div></section>
+        <p class="error" role="alert"></p>
+        <footer><span></span>${button('kullanicilar', 'Vazgeç', '')}<button class="btn primary">${u ? 'Değişiklikleri kaydet' : 'Kullanıcıyı kaydet'}</button></footer></form>`,
+      after() {
+        const form = $('form.form');
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const f = Object.fromEntries(new FormData(form));
+          if (own) f.role = u.role;
+          if (f.password) {
+            f.salt = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
+            f.passwordHash = await digest(f.salt, f.password);
+          }
+          try {
+            const saved = S.saveUser(db, f, u?.username);
+            if (own) user = saved;
+            save();
+            flash = u ? 'Kullanıcı güncellendi.' : 'Kullanıcı kaydedildi.';
+            go('kullanicilar');
+          } catch (err) { $('.error', form).textContent = err.message; }
         });
       },
     };
@@ -416,19 +472,19 @@
       <label>Parola<input name="password" type="password" autocomplete="current-password"></label>
       <p class="error" role="alert"></p>
       <button class="btn primary">Giriş yap</button>
-      <div class="demo"><span>Demo hesabıyla hızlı giriş</span>
-        <button type="button" class="btn" data-demo="depo">Depo sorumlusu</button>
-        <button type="button" class="btn" data-demo="satinalma">Satın alma sorumlusu</button></div>
+      <small>Hesabınız yoksa yöneticinize başvurun.</small>
       <small>Kayıtlar kurgusaldır ve yalnızca bu tarayıcıda saklanır.<br>Sistem Analizi ve Tasarımı · İlknur Özcomart</small></form>`;
-    const enter = (key) => { sessionStorage.setItem(SESSION_KEY, key); user = USERS[key]; go(home()); };
-    $('form').addEventListener('submit', (e) => {
+    $('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = e.target;
-      const key = f.username.value.trim().toLowerCase();
-      if (Object.hasOwn(USERS, key) && USERS[key].password === f.password.value) enter(key);
-      else $('.error').textContent = 'Kullanıcı adı veya parola hatalı.';
+      const found = findUser(f.username.value.trim().toLowerCase());
+      if (found && await digest(found.salt, f.password.value) === found.hash) {
+        sessionStorage.setItem(SESSION_KEY, found.username);
+        user = found;
+        history.replaceState(null, '', location.pathname);
+        go(home());
+      } else $('.error').textContent = 'Kullanıcı adı veya parola hatalı.';
     });
-    document.querySelectorAll('[data-demo]').forEach((b) => b.addEventListener('click', () => enter(b.dataset.demo)));
   }
 
   function render() {
@@ -437,8 +493,8 @@
     let [page, id] = location.hash.slice(1).split('/');
     if (!can(page)) { page = home(); id = undefined; }
     let view = views[page](id);
-    if (!view) { page = 'stok'; view = views.stok(); }
-    const active = page === 'ekle' || page === 'duzenle' ? 'stok' : page;
+    if (!view) { page = home(); view = views[page](); }
+    const active = { ekle: 'stok', duzenle: 'stok', kullanici: 'kullanicilar' }[page] || page;
     const low = alertCount();
     if (page !== 'stok' || id) selected = '';
     const views2 = [['low', 'Azalan stok', S.criticalList(db).length], ['soon', 'SKT yaklaşan', S.activeMaterials(db).filter((m) => nearest(m)?.days <= 30).length]];
@@ -448,7 +504,7 @@
         <nav aria-label="Ana menü">${Object.entries(PAGES).filter(([k, p]) => p[2] && can(k)).map(([k, p]) =>
           `<a href="#${k}" class="${k === active ? 'on' : ''}">${icon(p[2])}<span class="long">${p[0]}</span><span class="short">${p[1]}</span>${k === 'uyarilar' && low ? `<em title="Uyarısı olan malzeme">${low}</em>` : ''}</a>`).join('')}</nav>
         <div class="saved"><span>Görünümler</span>${views2.map(([k, t, n]) => `<button data-view="${k}">${t}<em>${n}</em></button>`).join('')}</div>
-        <div class="me"><span class="avatar">${user.initials}</span><div><b>${user.name}</b><small>Klinik deposu</small></div></div>
+        <div class="me"><span class="avatar">${esc(initials(user.name))}</span><div><b>${esc(user.name)}</b><small>${S.ROLES[user.role]}</small></div></div>
         <div class="aside-links"><button class="btn link" id="logout">Çıkış yap</button><button class="btn link" id="reset">Örnek verileri sıfırla</button></div></aside>
       <main><div class="head"><div class="title">${view.crumb || ''}<h1>${esc(view.title || PAGES[page][0])}</h1></div><button class="btn link only-m" data-logout>Çıkış</button><div class="actions">${view.action}</div></div>
         ${flash ? `<div class="flash" role="status">${esc(flash)}</div>` : ''}
@@ -461,7 +517,7 @@
     $('[data-logout]').addEventListener('click', logout);
     $('#reset').addEventListener('click', async () => {
       if (!await ask('Örnek veriler sıfırlansın mı?', 'Yaptığınız tüm değişiklikler silinir.', 'Sıfırla')) return;
-      db = S.seed(new Date()); save(); flash = 'Örnek veriler yüklendi.'; go(home());
+      db = { ...S.seed(new Date()), users: db.users }; save(); flash = 'Örnek veriler yüklendi.'; go(home());
     });
     if (location.hash !== lastHash) window.scrollTo(0, 0);
     lastHash = location.hash;
@@ -470,6 +526,14 @@
   document.addEventListener('click', async (e) => {
     const move = e.target.closest('[data-move]');
     if (move) { openMovement(move.dataset.move, move.dataset.id); return; }
+    const delUser = e.target.closest('[data-deluser]');
+    if (delUser) {
+      const u = findUser(delUser.dataset.deluser);
+      if (!await ask('Kullanıcı silinsin mi?', `${u.name} artık giriş yapamaz. Hareket kayıtlarındaki adı korunur.`, 'Sil')) return;
+      try { S.deleteUser(db, u.username, user.username); save(); flash = 'Kullanıcı silindi.'; } catch (err) { flash = err.message; }
+      render();
+      return;
+    }
     const del = e.target.closest('[data-delete]');
     const need = e.target.closest('[data-need]');
     if (del) {
@@ -490,6 +554,6 @@
   });
 
   window.addEventListener('hashchange', render);
-  window.addEventListener('storage', () => { db = load(); render(); });
+  window.addEventListener('storage', () => { db = load(); if (user) user = findUser(user.username); render(); });
   render();
 })();

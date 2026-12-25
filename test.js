@@ -94,3 +94,19 @@ test('talep akışı sırayla ilerler; red gerekçe ister', () => {
   S.setNeedStatus(db, 'IHT-001', 'Sipariş verildi');
   assert.equal(db.needs[0].status, 'Sipariş verildi');
 });
+
+test('kullanıcı ekleme, düzenleme ve silme kuralları', () => {
+  const db = S.seed(new Date());
+  const f = { name: 'Ayşe Demir', username: 'ayse', role: 'depo', password: 'abcdef', salt: 's', passwordHash: 'h' };
+  S.saveUser(db, f);
+  assert.equal(db.users.length, 4);
+  assert.throws(() => S.saveUser(db, f), /zaten kayıtlı/);
+  assert.throws(() => S.saveUser(db, { ...f, username: 'mehmet', password: '123' }), /en az 6/);
+  S.saveUser(db, { name: 'Ayşe Kaya', role: 'satin', password: '' }, 'ayse');
+  assert.deepEqual([db.users[3].name, db.users[3].role, db.users[3].hash], ['Ayşe Kaya', 'satin', 'h']);
+  assert.throws(() => S.saveUser(db, { name: 'Yönetici', role: 'depo' }, 'admin'), /Son yöneticinin/);
+  assert.throws(() => S.deleteUser(db, 'admin', 'admin'), /Kendi hesabınızı/);
+  assert.throws(() => S.deleteUser(db, 'admin', 'ayse'), /Son yönetici/);
+  S.deleteUser(db, 'ayse', 'admin');
+  assert.equal(db.users.length, 3);
+});
