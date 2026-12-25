@@ -464,17 +464,23 @@
       <label>Kullanıcı adı<input name="username" autocomplete="username"></label>
       <label>Parola<input name="password" type="password" autocomplete="current-password"></label>
       <p class="error" role="alert"></p>
-      <button class="btn primary">Giriş yap</button></form>`;
+      <button class="btn primary">Giriş yap</button>
+      <div class="demo">${[['depo', 'depo'], ['satinalma', 'satin']].filter(([u, role]) => findUser(u)?.role === role)
+        .map(([u, role]) => `<button type="button" class="btn" data-demo="${u}">${S.ROLES[role]} olarak dene</button>`).join('')}</div></form>`;
+    const enter = (found) => {
+      sessionStorage.setItem(SESSION_KEY, found.username);
+      user = found;
+      history.replaceState(null, '', location.pathname);
+      go(home());
+    };
+    /* Demo girişi yalnızca iki örnek hesap içindir; rol yetkileri aynen uygulanır. */
+    document.querySelectorAll('[data-demo]').forEach((b) => b.addEventListener('click', () => enter(findUser(b.dataset.demo))));
     $('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = e.target;
       const found = findUser(f.username.value.trim().toLowerCase());
-      if (found && await digest(found.salt, f.password.value) === found.hash) {
-        sessionStorage.setItem(SESSION_KEY, found.username);
-        user = found;
-        history.replaceState(null, '', location.pathname);
-        go(home());
-      } else $('.error').textContent = 'Kullanıcı adı veya parola hatalı.';
+      if (found && await digest(found.salt, f.password.value) === found.hash) enter(found);
+      else $('.error').textContent = 'Kullanıcı adı veya parola hatalı.';
     });
   }
 

@@ -156,6 +156,8 @@ body.login #app { align-items: center; justify-content: center; padding: 24px 16
 .loginbox .error { padding: 0; }
 .loginbox .btn { height: 36px; }
 
+.demo { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+
 /* dar masaüstü */
 @media (max-width: 1279px) { .c2 { display: none; } }
 @media (max-width: 1099px) { .c1 { display: none; } th, td { padding-left: 8px; padding-right: 8px; } .gap { padding-left: 16px; } }
