@@ -110,3 +110,11 @@ test('kullanıcı ekleme, düzenleme ve silme kuralları', () => {
   S.deleteUser(db, 'ayse', 'admin');
   assert.equal(db.users.length, 3);
 });
+
+test('elle talep: miktar doğrulanır, açık talep tekrarlanmaz', () => {
+  const db = fresh();
+  S.addNeed(db, { materialId: 'MLZ-002', qty: '5' }, 'Depo', now);
+  assert.deepEqual([db.needs[0].status, db.needs[0].qty], ['Bekliyor', 5]);
+  assert.throws(() => S.addNeed(db, { materialId: 'MLZ-002', qty: '2' }, 'Depo', now), /açık bir talep/);
+  assert.throws(() => S.addNeed(db, { materialId: 'MLZ-005', qty: '0' }, 'Depo', now), /pozitif/);
+});

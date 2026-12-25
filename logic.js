@@ -125,6 +125,15 @@
     return added;
   }
 
+  /* Depo sorumlusunun tek bir malzeme için elle açtığı talep */
+  function addNeed(db, f, user, now) {
+    const m = activeMaterials(db).find((x) => x.id === f.materialId) || fail('Malzeme seçin.');
+    const qty = whole(f.qty);
+    if (!Number.isInteger(qty) || qty <= 0) fail('Miktar pozitif tam sayı olmalı.');
+    if (db.needs.some((n) => n.materialId === m.id && isOpenNeed(n))) fail('Bu malzeme için açık bir talep zaten var.');
+    db.needs.push({ id: nextId(db.needs, 'IHT'), materialId: m.id, qty, status: 'Bekliyor', createdBy: user, at: now.toISOString(), note: '' });
+  }
+
   const NEXT = { Bekliyor: ['Onaylandı', 'Reddedildi'], Onaylandı: ['Sipariş verildi'], 'Sipariş verildi': ['Teslim alındı'] };
 
   function setNeedStatus(db, id, status, note = '') {
@@ -197,7 +206,7 @@
 
   const api = {
     isoDay, stock, batchStock, openBatches, activeMaterials, isCritical, criticalList, expiring, daysLeft,
-    addMaterial, updateMaterial, deleteMaterial, addMovement, prepareNeeds, setNeedStatus, seed, NEXT,
+    addMaterial, updateMaterial, deleteMaterial, addMovement, prepareNeeds, addNeed, setNeedStatus, seed, NEXT,
     ROLES, seedUsers, saveUser, deleteUser,
   };
   if (typeof module !== 'undefined') module.exports = api;

@@ -43,9 +43,8 @@
   let user = findUser(sessionStorage.getItem(SESSION_KEY));
   let flash = '';
   let lastHash = '';
-  const filters = { q: '', cat: '', status: '', exp: '', sort: 'name' };
-  const moveFilters = { q: '', type: '', material: '', days: '' };
-  const needFilters = { q: '', status: '', order: 'new' };
+  const filters = { q: '', cat: '', status: '', exp: '' };
+  const moveFilters = { q: '', type: '' };
   let selected = '';
 
   function load() {
@@ -120,20 +119,16 @@
         const m = material(id);
         if (m && !m.deleted) return detail(m);
       }
-      const view = !filters.status && !filters.exp ? 'all' : filters.status === 'low' && !filters.exp ? 'low' : filters.exp === '30' && !filters.status ? 'soon' : 'custom';
+      const view = filters.status === 'low' ? 'low' : filters.exp ? 'soon' : 'all';
       return {
         action: isDepo() ? button('ekle', 'Malzeme ekle') : '',
         body: `<div class="toolbar">
-          ${sel('view', 'Görünüm', [['all', 'Tüm malzemeler'], ['low', 'Azalan stok'], ['soon', 'SKT yaklaşan'], ...(view === 'custom' ? [['custom', 'Özel filtre']] : [])], view)}
-          ${sel('f-sort', 'Sıralama', [['name', 'Sıralama: Malzeme adı'], ['stock', 'Sıralama: Mevcut stok'], ['expiry', 'Sıralama: Son kullanma'], ['code', 'Sıralama: Kod']], filters.sort)}
+          ${sel('view', 'Görünüm', [['all', 'Tüm malzemeler'], ['low', 'Azalan stok'], ['soon', 'SKT yaklaşan']], view)}
           ${sel('f-cat', 'Kategori', [['', 'Kategori'], ...CATEGORIES.map((c) => [c, c])], filters.cat)}
-          ${sel('f-status', 'Stok durumu', [['', 'Stok durumu'], ['low', 'Azalan'], ['ok', 'Yeterli']], filters.status)}
-          ${sel('f-exp', 'Son kullanma', [['', 'Son kullanma'], ['30', '30 gün içinde'], ['180', '6 ay içinde']], filters.exp)}
           ${search(filters.q, 'Malzeme, kod veya konum ara')}</div><div class="content" id="rows"></div>`,
         after() {
           $('#view').addEventListener('change', (e) => { setView(e.target.value); render(); });
           bind(filters, drawRows);
-          for (const key of ['status', 'exp']) $(`#f-${key}`).addEventListener('change', render);
           drawRows();
         },
       };
@@ -169,15 +164,10 @@
     },
 
     ihtiyac() {
-      const count = (s) => db.needs.filter((n) => n.status === s).length;
       return {
-        action: '',
-        body: `<div class="toolbar">
-          ${sel('f-status', 'Durum', [['', 'Tüm talepler'], ...['Bekliyor', 'Onaylandı', 'Sipariş verildi', 'Teslim alındı', 'Reddedildi'].map((x) => [x, x])], needFilters.status)}
-          ${sel('f-order', 'Tarih sırası', [['new', 'Tarih: En yeni'], ['old', 'Tarih: En eski']], needFilters.order)}
-          ${search(needFilters.q, 'Talep veya malzeme ara')}</div>
-          <div class="content"><p class="summary"><b>${count('Bekliyor')}</b> onay bekliyor · <b>${count('Onaylandı')}</b> sipariş verilecek · <b>${count('Sipariş verildi')}</b> yolda</p><div id="rows"></div></div>`,
-        after() { bind(needFilters, drawNeeds); drawNeeds(); },
+        action: isDepo() ? '<button class="btn primary" id="new-need">Talep oluştur</button>' : '',
+        body: `<div class="content stack">${needsTable(db.needs.slice().reverse())}</div>`,
+        after() { $('#new-need')?.addEventListener('click', openNeed); },
       };
     },
 
@@ -185,9 +175,7 @@
       return {
         action: isDepo() ? '<button class="btn primary" data-move="out">Yeni hareket</button>' : '',
         body: `<div class="toolbar">
-          ${sel('f-days', 'Tarih aralığı', [['', 'Tüm tarihler'], ['7', 'Son 7 gün'], ['30', 'Son 30 gün']], moveFilters.days)}
-          ${sel('f-type', 'İşlem türü', [['', 'İşlem türü'], ['in', 'Giriş'], ['out', 'Çıkış']], moveFilters.type)}
-          ${sel('f-material', 'Malzeme', [['', 'Malzeme'], ...db.materials.map((m) => [m.id, m.name])], moveFilters.material)}
+          ${sel('f-type', 'İşlem türü', [['', 'Tüm hareketler'], ['in', 'Giriş'], ['out', 'Çıkış']], moveFilters.type)}
           ${search(moveFilters.q, 'Malzeme veya gerekçe ara')}</div>
           <div class="content"><div id="rows"></div></div>`,
         after() { bind(moveFilters, drawMoves); drawMoves(); },
@@ -212,23 +200,17 @@
   };
 
   function setView(v) {
-    if (v === 'custom') return;
     filters.status = v === 'low' ? 'low' : '';
     filters.exp = v === 'soon' ? '30' : '';
   }
 
   function filtered() {
     const q = filters.q.toLocaleLowerCase('tr');
-    const by = {
-      name: (a, b) => a.name.localeCompare(b.name, 'tr'),
-      stock: (a, b) => S.stock(db, a.id) - S.stock(db, b.id),
-      expiry: (a, b) => (nearest(a)?.days ?? 1e9) - (nearest(b)?.days ?? 1e9),
-      code: (a, b) => a.id.localeCompare(b.id),
-    }[filters.sort];
+    const byName = (a, b) => a.name.localeCompare(b.name, 'tr');
     return S.activeMaterials(db).filter((m) => (!filters.cat || m.category === filters.cat)
       && (!filters.status || (filters.status === 'low') === S.isCritical(db, m))
       && (!filters.exp || nearest(m)?.days <= Number(filters.exp))
-      && `${m.name} ${m.id} ${m.location}`.toLocaleLowerCase('tr').includes(q)).sort(by);
+      && `${m.name} ${m.id} ${m.location}`.toLocaleLowerCase('tr').includes(q)).sort(byName);
   }
 
   function drawRows() {
@@ -255,21 +237,12 @@
   function drawMoves() {
     const f = moveFilters;
     const q = f.q.toLocaleLowerCase('tr');
-    const since = f.days ? Date.now() - Number(f.days) * 864e5 : 0;
-    const list = sortedMoves().filter((h) => (!f.type || h.type === f.type) && (!f.material || h.materialId === f.material)
-      && new Date(h.at).getTime() >= since && `${material(h.materialId).name} ${h.note}`.toLocaleLowerCase('tr').includes(q));
+    const list = sortedMoves().filter((h) => (!f.type || h.type === f.type)
+      && `${material(h.materialId).name} ${h.note}`.toLocaleLowerCase('tr').includes(q));
     $('#rows').innerHTML = table([['Malzeme', 't'], ['Miktar', 'v r'], ['Tarih', ''], ['İşlem', ''], ['Kalan', 'r'], ['Parti', 'c2'], ['Gerekçe', ''], ['Yapan', 'c1']], list.map((h) => {
       const m = material(h.materialId);
       return [nameLink(m), signed(h), muted(stamp(h.at)), h.type === 'in' ? 'Giriş' : 'Çıkış', muted(`${h.balance} ${esc(m.unit)}`), muted(esc(batch(h.batchId).code)), esc(h.note), muted(esc(h.user))];
     }), 'Kayıt yok.');
-  }
-
-  function drawNeeds() {
-    const f = needFilters;
-    const q = f.q.toLocaleLowerCase('tr');
-    const list = db.needs.filter((n) => (!f.status || n.status === f.status) && `${n.id} ${material(n.materialId).name}`.toLocaleLowerCase('tr').includes(q));
-    if (f.order === 'new') list.reverse();
-    $('#rows').innerHTML = needsTable(list);
   }
 
   /* Malzeme detayı: partiler ve geçmiş yalnızca burada */
@@ -353,15 +326,36 @@
     d.showModal();
   }
 
+  function openNeed() {
+    const d = $('#dialog');
+    d.innerHTML = `<form class="move need" novalidate><header><h2>Talep oluştur</h2></header><div class="dbody">
+      <label>Malzeme<select name="materialId"><option value="">Seçin</option>${S.activeMaterials(db).map((x) => `<option value="${x.id}">${esc(x.name)} (${S.stock(db, x.id)} ${esc(x.unit)})</option>`).join('')}</select></label>
+      <label>İstenen miktar<input name="qty" type="number" min="1" step="1" inputmode="numeric"></label>
+      <p class="error" role="alert"></p></div>
+      <footer><button type="button" class="btn" data-close>Vazgeç</button><button class="btn primary">Talebi gönder</button></footer></form>`;
+    const form = $('form', d);
+    /* minimum stoğun iki katına tamamlayan miktar önerilir */
+    form.materialId.addEventListener('change', () => {
+      const m = material(form.materialId.value);
+      form.qty.value = m ? Math.max(1, m.threshold * 2 - S.stock(db, m.id)) : '';
+    });
+    $('[data-close]', d).addEventListener('click', () => d.close());
+    submit(form, (f) => {
+      S.addNeed(db, f, user.name, new Date());
+      flash = 'Talep satın alma sorumlusuna gönderildi.';
+      render();
+    });
+    d.showModal();
+  }
+
   function needsTable(list) {
     const labels = { Onaylandı: 'Onayla', Reddedildi: 'Reddet', 'Sipariş verildi': 'Sipariş verildi olarak işaretle', 'Teslim alındı': 'Teslim alındı olarak işaretle' };
-    return table([['Malzeme', 't'], ['İstenen', 'v r'], ['Mevcut / minimum', 'r c1'], ['Talep', 'c2'], ['Talep eden', 'c2'], ['Tarih', ''], ['Durum', ''], ['', 'a r']], list.map((n) => {
+    return table([['Malzeme', 't'], ['İstenen', 'v r'], ['Tarih', ''], ['Durum', ''], ['', 'a r']], list.map((n) => {
       const m = material(n.materialId);
       const act = canBuy() && S.NEXT[n.status] ? [...S.NEXT[n.status]].reverse().map((x) =>
         `<button class="btn link${x === 'Reddedildi' ? ' danger' : ''}" data-need="${n.id}" data-status="${x}">${labels[x]}</button>`).join('') : '';
       const kind = { Bekliyor: 'soon', 'Teslim alındı': 'faint', Reddedildi: 'faint' }[n.status] || '';
-      return [nameLink(m), `<b class="num">${n.qty} ${esc(m.unit)}</b>`, muted(`${S.stock(db, m.id)} / ${m.threshold}`), muted(n.id), muted(esc(n.createdBy)),
-        muted(stamp(n.at)), `${state(n.status, kind)}${n.note ? `<small>${esc(n.note)}</small>` : ''}`, act];
+      return [nameLink(m), `<b class="num">${n.qty} ${esc(m.unit)}</b>`, muted(stamp(n.at)), `${state(n.status, kind)}${n.note ? `<small>${esc(n.note)}</small>` : ''}`, act];
     }), 'Talep yok.');
   }
 
